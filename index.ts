@@ -534,7 +534,11 @@ export default class TorrentClient {
       })
       this.setupBitfieldSave(torrent, mediaID, episode, background)
       this.attachments.register(torrent)
-      await this[nzb]?.register(torrent)
+      try {
+        await this[nzb]?.register(torrent)
+      } catch (error) {
+        this[client].emit('error', error)
+      }
     }
 
     this.updateStoreCache(torrent, !background)
