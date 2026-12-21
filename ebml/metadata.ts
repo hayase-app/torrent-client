@@ -158,16 +158,9 @@ export default class Metadata extends Util {
       const blocks = this.pgs.get(block.track)!
       if (blocks.has(time)) return
 
-      // mkv strips the PG header from every segment, .sup needs it back, the dts stays 0
+      // mkv strips the PG header from every segment, one per block is enough, the renderer reuses its time
       const pts = Math.round(time * 90)
-      const header = new Uint8Array([0x50, 0x47, pts >>> 24, pts >>> 16, pts >>> 8, pts, 0, 0, 0, 0])
-      const segments: Uint8Array[] = []
-      for (let offset = 0, size = 0; offset < payload.length; offset += size) {
-        size = (payload[offset + 1]! << 8) + payload[offset + 2]! + 3
-        segments.push(header, payload.subarray(offset, offset + size))
-      }
-
-      const sup = concat(segments)
+      const sup = concat([[0x50, 0x47, pts >>> 24, pts >>> 16, pts >>> 8, pts, 0, 0, 0, 0], payload])
       blocks.set(time, sup)
       this.emit(`pgs${block.track}`, sup)
     } else if (duration !== undefined) {
