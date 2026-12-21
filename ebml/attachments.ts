@@ -5,6 +5,7 @@ import { networkAddress } from '../network/address.ts'
 import Metadata from './metadata.ts'
 
 import type { Http2ServerResponse } from 'node:http2'
+import type { AddressInfo } from 'node:net'
 import type File from 'webtorrent/lib/file'
 import type Torrent from 'webtorrent/lib/torrent.js'
 
@@ -36,14 +37,12 @@ export default new class Attachments {
 
         // @ts-expect-error weird http2 assert
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Access-Control-Allow-Origin': '*' })
+        // @ts-expect-error weird http2 assert
+        const write = (block: Uint8Array) => res.write(block)
+        for (const block of blocks.values()) write(block)
         // blocks are parsed while the video plays, so the response stays open
-        const write = (block: Uint8Array, trackNumber: number) => {
-          // @ts-expect-error weird http2 assert
-          if (trackNumber === track) res.write(block)
-        }
-        for (const block of blocks.values()) write(block, track)
-        metadata.on('pgs', write)
-        res.on('close', () => metadata.off('pgs', write))
+        metadata.on(`pgs${track}`, write)
+        res.on('close', () => metadata.off(`pgs${track}`, write))
         return
       }
 
@@ -123,13 +122,8 @@ export default new class Attachments {
     const metadata = this._metadata(hash, id)
     if (!metadata) throw new Error('File not found')
 
-    const addr = this.server.address()
-    if (!addr || typeof addr === 'string') throw new Error('Server not listening')
-    const tracks = await metadata.getTracks()
-    for (const track of tracks) {
-      if (track.type === 'pgs') track.url = 'http://localhost:' + addr.port + '/pgs/' + hash + id + '/' + track.number
-    }
-    return tracks
+    const { port } = this.server.address() as AddressInfo
+    return (await metadata.getTracks()).map(track => track.type === 'pgs' ? { ...track, url: 'http://localhost:' + port + '/pgs/' + hash + id + '/' + track.number } : track)
   }
 
   async destroy () {

@@ -13,14 +13,14 @@ function getChild <T extends EbmlTagId> (chunk: EbmlMasterTag | EbmlDataTag, tag
   return undefined
 }
 
-export default class Util extends EventEmitter<{subtitle: [{ text: string, time: number, duration: number }, number], pgs: [Uint8Array, number]}> {
+export default class Util extends EventEmitter<{subtitle: [{ text: string, time: number, duration: number }, number], [pgs: `pgs${number}`]: [Uint8Array]}> {
   file!: File
 
   destroyed = false
   seekHead?: Promise<Record<string, EbmlDataTag | undefined> | null>
   segment?: Promise<EbmlMasterTag | null>
   duration?: Promise<number | undefined>
-  tracks?: Promise<Array<{ number: number, language: string, type: string, _compressed: boolean, default: boolean, forced: boolean, name?: string, header?: string, url?: string }>>
+  tracks?: Promise<Array<{ number: number, language: string, type: string, _compressed: boolean, default: boolean, forced: boolean, name?: string, header?: string }>>
   segmentStart = 0
   tagCache: Record<string, EbmlMasterTag> = {}
 

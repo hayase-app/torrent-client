@@ -25,7 +25,7 @@ export default class Metadata extends Util {
 
   destroyed = false
 
-  subtitleTracks = new Map<string | number, {number: number, language: string, type: string, _compressed: boolean, default: boolean, forced: boolean, name?: string, header?: string, url?: string}>()
+  subtitleTracks = new Map<string | number, {number: number, language: string, type: string, _compressed: boolean, default: boolean, forced: boolean, name?: string, header?: string}>()
   pgs = new Map<number, Map<number, Uint8Array>>()
 
   constructor (file: File) {
@@ -67,7 +67,6 @@ export default class Metadata extends Util {
           name: string | undefined
           _compressed: boolean
           header?: string
-          url?: string
         } = {
           number: Number(getData(entry, EbmlTagId.TrackNumber)),
           language: String(getData(entry, EbmlTagId.Language) || 'eng'),
@@ -170,7 +169,7 @@ export default class Metadata extends Util {
 
       const sup = concat(segments)
       blocks.set(time, sup)
-      this.emit('pgs', sup, block.track)
+      this.emit(`pgs${block.track}`, sup)
     } else if (duration !== undefined) {
       const subtitle = {
         text: arr2text(payload),
