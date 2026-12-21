@@ -155,13 +155,10 @@ export default class Metadata extends Util {
     const time = (block.value + currentClusterTimecode) * timecodeScale
 
     if (track.type === 'pgs') {
-      const blocks = this.pgs.get(block.track)!
-      if (blocks.has(time)) return
-
       // mkv strips the PG header from every segment, one per block is enough, the renderer reuses its time
       const pts = Math.round(time * 90)
       const sup = concat([[0x50, 0x47, pts >>> 24, pts >>> 16, pts >>> 8, pts, 0, 0, 0, 0], payload])
-      blocks.set(time, sup)
+      this.pgs.get(block.track)!.set(time, sup)
       this.emit(`pgs${block.track}`, sup)
     } else if (duration !== undefined) {
       const subtitle = {
