@@ -19,9 +19,7 @@ export default new class Attachments {
   async serve (url: string, res: ServerResponse | Http2ServerResponse) {
     try {
       const { pathname } = new URL(url, 'http://localhost')
-      const parts = pathname.split('/').slice(1)
-      const pgs = parts[0] === 'pgs'
-      const [hashid, number] = pgs ? parts.slice(1) : parts
+      const [hashid, number, track] = pathname.split('/').slice(1)
       if (!hashid || !number) throw new Error('Invalid request')
 
       const file = this.filemap.get(hashid)
@@ -30,9 +28,9 @@ export default new class Attachments {
       const metadata = this.metadatamap.get(file)
       if (!metadata) throw new Error('Metadata not found')
 
-      if (pgs) {
-        const track = Number(number)
-        const blocks = metadata.pgs.get(track)
+      if (number === 'pgs') {
+        const trackNumber = Number(track)
+        const blocks = metadata.pgs.get(trackNumber)
         if (!blocks) throw new Error('Track not found')
 
         // @ts-expect-error weird http2 assert
@@ -41,8 +39,8 @@ export default new class Attachments {
         const write = (block: Uint8Array) => res.write(block)
         for (const block of blocks.values()) write(block)
         // blocks are parsed while the video plays, so the response stays open
-        metadata.on(`pgs${track}`, write)
-        res.on('close', () => metadata.off(`pgs${track}`, write))
+        metadata.on(`pgs${trackNumber}`, write)
+        res.on('close', () => metadata.off(`pgs${trackNumber}`, write))
         return
       }
 
@@ -123,7 +121,7 @@ export default new class Attachments {
     if (!metadata) throw new Error('File not found')
 
     const { port } = this.server.address() as AddressInfo
-    return (await metadata.getTracks()).map(track => track.type === 'pgs' ? { ...track, url: 'http://localhost:' + port + '/pgs/' + hash + id + '/' + track.number } : track)
+    return (await metadata.getTracks()).map(track => track.type === 'pgs' ? { ...track, url: 'http://localhost:' + port + '/' + hash + id + '/pgs/' + track.number } : track)
   }
 
   async destroy () {
