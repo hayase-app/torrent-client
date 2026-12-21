@@ -18,7 +18,9 @@ export default new class Attachments {
   async serve (url: string, res: ServerResponse | Http2ServerResponse) {
     try {
       const { pathname } = new URL(url, 'http://localhost')
-      const [hashid, number] = pathname.split('/').slice(1)
+      const parts = pathname.split('/').slice(1)
+      const pgs = parts[0] === 'pgs'
+      const [hashid, number] = pgs ? parts.slice(1) : parts
       if (!hashid || !number) throw new Error('Invalid request')
 
       const file = this.filemap.get(hashid)
@@ -26,6 +28,24 @@ export default new class Attachments {
 
       const metadata = this.metadatamap.get(file)
       if (!metadata) throw new Error('Metadata not found')
+
+      if (pgs) {
+        const track = Number(number)
+        const blocks = metadata.pgs.get(track)
+        if (!blocks) throw new Error('Track not found')
+
+        // @ts-expect-error weird http2 assert
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Access-Control-Allow-Origin': '*' })
+        // blocks are parsed while the video plays, so the response stays open
+        const write = (block: Uint8Array, trackNumber: number) => {
+          // @ts-expect-error weird http2 assert
+          if (trackNumber === track) res.write(block)
+        }
+        for (const block of blocks.values()) write(block, track)
+        metadata.on('pgs', write)
+        res.on('close', () => metadata.off('pgs', write))
+        return
+      }
 
       const attachment = (await metadata.getAttachments())[Number(number)]
       if (!attachment) throw new Error('Attachment not found')
@@ -99,10 +119,17 @@ export default new class Attachments {
     return metadata.getChapters()
   }
 
-  tracks (hash: string, id: number) {
+  async tracks (hash: string, id: number) {
     const metadata = this._metadata(hash, id)
     if (!metadata) throw new Error('File not found')
-    return metadata.getTracks()
+
+    const addr = this.server.address()
+    if (!addr || typeof addr === 'string') throw new Error('Server not listening')
+    const tracks = await metadata.getTracks()
+    for (const track of tracks) {
+      if (track.type === 'pgs') track.url = 'http://localhost:' + addr.port + '/pgs/' + hash + id + '/' + track.number
+    }
+    return tracks
   }
 
   async destroy () {
