@@ -30,14 +30,10 @@ export default new class Attachments {
 
       if (number === 'pgs') {
         const trackNumber = Number(track)
-        const blocks = metadata.pgs.get(trackNumber)
-        if (!blocks) throw new Error('Track not found')
-
         // @ts-expect-error weird http2 assert
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Access-Control-Allow-Origin': '*' })
         // @ts-expect-error weird http2 assert
         const write = (block: Uint8Array) => res.write(block)
-        for (const block of blocks.values()) write(block)
         // blocks are parsed while the video plays, so the response stays open
         metadata.on(`pgs${trackNumber}`, write)
         res.on('close', () => metadata.off(`pgs${trackNumber}`, write))

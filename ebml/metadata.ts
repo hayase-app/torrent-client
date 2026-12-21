@@ -26,7 +26,6 @@ export default class Metadata extends Util {
   destroyed = false
 
   subtitleTracks = new Map<string | number, {number: number, language: string, type: string, _compressed: boolean, default: boolean, forced: boolean, name?: string, header?: string}>()
-  pgs = new Map<number, Map<number, Uint8Array>>()
 
   constructor (file: File) {
     super()
@@ -86,7 +85,6 @@ export default class Metadata extends Util {
         if (header instanceof Buffer) track.header = arr2text(header)
 
         this.subtitleTracks.set(track.number, track)
-        if (track.type === 'pgs') this.pgs.set(track.number, new Map())
       }
     }
 
@@ -157,9 +155,7 @@ export default class Metadata extends Util {
     if (track.type === 'pgs') {
       // mkv strips the PG header from every segment, one per block is enough, the renderer reuses its time
       const pts = Math.round(time * 90)
-      const sup = concat([[0x50, 0x47, pts >>> 24, pts >>> 16, pts >>> 8, pts, 0, 0, 0, 0], payload])
-      this.pgs.get(block.track)!.set(time, sup)
-      this.emit(`pgs${block.track}`, sup)
+      this.emit(`pgs${block.track}`, concat([[0x50, 0x47, pts >>> 24, pts >>> 16, pts >>> 8, pts, 0, 0, 0, 0], payload]))
     } else if (duration !== undefined) {
       const subtitle = {
         text: arr2text(payload),
