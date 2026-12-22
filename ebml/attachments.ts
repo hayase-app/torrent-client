@@ -5,6 +5,7 @@ import { networkAddress } from '../network/address.ts'
 import Metadata from './metadata.ts'
 
 import type { Http2ServerResponse } from 'node:http2'
+import type { AddressInfo } from 'node:net'
 import type File from 'webtorrent/lib/file'
 import type Torrent from 'webtorrent/lib/torrent.js'
 
@@ -18,7 +19,7 @@ export default new class Attachments {
   async serve (url: string, res: ServerResponse | Http2ServerResponse) {
     try {
       const { pathname } = new URL(url, 'http://localhost')
-      const [hashid, number] = pathname.split('/').slice(1)
+      const [hashid, number, track] = pathname.split('/').slice(1)
       if (!hashid || !number) throw new Error('Invalid request')
 
       const file = this.filemap.get(hashid)
@@ -26,6 +27,18 @@ export default new class Attachments {
 
       const metadata = this.metadatamap.get(file)
       if (!metadata) throw new Error('Metadata not found')
+
+      if (number === 'pgs') {
+        const trackNumber = Number(track)
+        // @ts-expect-error weird http2 assert
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Access-Control-Allow-Origin': '*' })
+        // @ts-expect-error weird http2 assert
+        const write = (block: Uint8Array) => res.write(block)
+        // blocks are parsed while the video plays, so the response stays open
+        metadata.on(`pgs${trackNumber}`, write)
+        res.on('close', () => metadata.off(`pgs${trackNumber}`, write))
+        return
+      }
 
       const attachment = (await metadata.getAttachments())[Number(number)]
       if (!attachment) throw new Error('Attachment not found')
@@ -99,10 +112,12 @@ export default new class Attachments {
     return metadata.getChapters()
   }
 
-  tracks (hash: string, id: number) {
+  async tracks (hash: string, id: number) {
     const metadata = this._metadata(hash, id)
     if (!metadata) throw new Error('File not found')
-    return metadata.getTracks()
+
+    const { port } = this.server.address() as AddressInfo
+    return (await metadata.getTracks()).map(track => track.type === 'pgs' ? { ...track, url: 'http://localhost:' + port + '/' + hash + id + '/pgs/' + track.number } : track)
   }
 
   async destroy () {

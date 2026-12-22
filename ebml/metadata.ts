@@ -6,7 +6,7 @@ import { arr2text, concat } from 'uint8-util'
 import { EbmlIteratorDecoder, EbmlTagId } from './iterator'
 import Util from './util.ts'
 
-import type { EbmlDataTag, EbmlMasterTag } from './iterator'
+import type { Block, EbmlDataTag, EbmlMasterTag } from './iterator'
 import type File from 'webtorrent/lib/file'
 import 'fast-readable-async-iterator'
 
@@ -56,7 +56,7 @@ export default class Metadata extends Util {
       if (getData(entry, EbmlTagId.TrackType) !== 0x11) continue
 
       const codecID = String(getData(entry, EbmlTagId.CodecID) || '')
-      if (codecID.startsWith('S_TEXT')) {
+      if (codecID.startsWith('S_TEXT') || codecID === 'S_HDMV/PGS') {
         const track: {
           number: number
           language: string
@@ -140,25 +140,27 @@ export default class Metadata extends Util {
     return Duration?.data !== undefined ? Number(Duration.data) : undefined
   }
 
-  async handleBlockGroup (chunk: EbmlMasterTag, timecodeScale: number, currentClusterTimecode: number) {
+  async handleBlock (block: Block, timecodeScale: number, currentClusterTimecode: number, duration?: number) {
     await this.tracks
 
-    const block = getChild(chunk, EbmlTagId.Block) as EbmlDataTag & { track: number, value: number, payload: Buffer } | undefined
+    const track = this.subtitleTracks.get(block.track)
+    if (!track) return
 
-    if (block && this.subtitleTracks.has(block.track)) {
-      const blockDuration = Number(getData(chunk, EbmlTagId.BlockDuration))
-      const track = this.subtitleTracks.get(block.track)
+    const payload = track._compressed
+      ? inflateSync(block.payload)
+      : block.payload
 
-      if (!track) return
+    const time = (block.value + currentClusterTimecode) * timecodeScale
 
-      const payload = track._compressed
-        ? inflateSync(block.payload)
-        : block.payload
-
+    if (track.type === 'pgs') {
+      // mkv strips the PG header from every segment, one per block is enough, the renderer reuses its time
+      const pts = Math.round(time * 90)
+      this.emit(`pgs${block.track}`, concat([[0x50, 0x47, pts >>> 24, pts >>> 16, pts >>> 8, pts, 0, 0, 0, 0], payload]))
+    } else if (duration !== undefined) {
       const subtitle = {
         text: arr2text(payload),
-        time: (block.value + currentClusterTimecode) * timecodeScale,
-        duration: blockDuration * timecodeScale
+        time,
+        duration: duration * timecodeScale
       }
 
       this.emit('subtitle', subtitle, block.track)
@@ -188,8 +190,12 @@ export default class Metadata extends Util {
       [EbmlTagId.Timecode]: (tag) => {
         if ('data' in tag) this.currentClusterTimecode = currentClusterTimecode = tag.data == null ? null : Number(tag.data)
       },
+      [EbmlTagId.SimpleBlock]: (tag) => {
+        this.handleBlock(tag as Block, timecodeScale, currentClusterTimecode ?? 0)
+      },
       [EbmlTagId.BlockGroup]: (tag) => {
-        if ('Children' in tag) this.handleBlockGroup(tag, timecodeScale, currentClusterTimecode ?? 0)
+        const block = getChild(tag, EbmlTagId.Block)
+        if (block) this.handleBlock(block as Block, timecodeScale, currentClusterTimecode ?? 0, Number(getData(tag, EbmlTagId.BlockDuration)))
       }
     }
 

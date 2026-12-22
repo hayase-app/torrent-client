@@ -13,7 +13,7 @@ function getChild <T extends EbmlTagId> (chunk: EbmlMasterTag | EbmlDataTag, tag
   return undefined
 }
 
-export default class Util extends EventEmitter<{subtitle: [{ text: string, time: number, duration: number }, number]}> {
+export default class Util extends EventEmitter<{subtitle: [{ text: string, time: number, duration: number }, number], [pgs: `pgs${number}`]: [Uint8Array]}> {
   file!: File
 
   destroyed = false
